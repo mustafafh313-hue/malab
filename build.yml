@@ -1,0 +1,50 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare web files
+        run: |
+          mkdir -p www
+          cp index.html www/
+
+      - name: Add Android platform and native plugin
+        run: |
+          npx cap add android
+          PKG=android/app/src/main/java/com/malab/app
+          mkdir -p "$PKG"
+          cp SystemControlsPlugin.java MainActivity.java "$PKG/"
+          MAN=android/app/src/main/AndroidManifest.xml
+          grep -q usesCleartextTraffic "$MAN" || perl -pi -e 's/<application/<application android:usesCleartextTraffic="true"/' "$MAN"
+          npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: malab-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
